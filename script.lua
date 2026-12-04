@@ -21,7 +21,7 @@ local UserInputService = game:GetService("UserInputService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local LocalPlayer = Players.LocalPlayer
 
-local SCRIPT_VERSION = "2.0"
+local SCRIPT_VERSION = "3.0"
 
 local ModuleState = _G.ModuleState or { EmoteFlingActive = false, TurboFlingActive = false }
 _G.ModuleState = ModuleState
@@ -38,12 +38,16 @@ local EmoteFlingConfig = {
     QuickFireKey = Enum.KeyCode.T,
     NotificationsEnabled = true,
     FloatingButtonsEnabled = true,
-    FloatingButtonScale = 0.7,
+    FloatingButtonScale = 0.5,
     antiFallEnabled = true,
     godEnabled = true,
     antiFlingEnabled = true,
     noclipEnabled = true,
     AutoStopOnDeath = true,
+    -- v3.0 New Features Config
+    SpinFlingEnabled = false,
+    SpinSpeed = 50,
+    AirWalkEnabled = false,
 }
 
 local EmoteFlingTrack = nil
@@ -51,6 +55,7 @@ local lastFireTime = 0
 local FIRE_COOLDOWN = 1
 local UI_Loaded = false
 local SavedSafeSpotCFrame = nil
+local AirWalkPart = nil
 
 local PresetAnimations = {
     ["Dropkick"] = "133566007754001",
@@ -69,7 +74,6 @@ local CONFIG_FILE = "emote_fling_aura.json"
 -- Global Connection Tracker to prevent memory leaks
 local EventConnections = {}
 local function RegisterConnection(name, conn)
-    -- Big O: O(1) hash map insertion
     if EventConnections[name] then
         pcall(function() EventConnections[name]:Disconnect() end)
     end
@@ -77,7 +81,6 @@ local function RegisterConnection(name, conn)
 end
 
 local function DisconnectConnection(name)
-    -- Big O: O(1) hash map deletion
     if EventConnections[name] then
         pcall(function() EventConnections[name]:Disconnect() end)
         EventConnections[name] = nil
@@ -92,7 +95,6 @@ local function Notify(data)
 end
 
 local function SaveConfig()
-    -- Big O: O(n) for JSON encoding where n is the config size
     local config = {
         Armed = EmoteFlingConfig.Armed,
         AnimId = EmoteFlingConfig.AnimId,
@@ -107,6 +109,9 @@ local function SaveConfig()
         antiFlingEnabled = EmoteFlingConfig.antiFlingEnabled,
         noclipEnabled = EmoteFlingConfig.noclipEnabled,
         AutoStopOnDeath = EmoteFlingConfig.AutoStopOnDeath,
+        SpinFlingEnabled = EmoteFlingConfig.SpinFlingEnabled,
+        SpinSpeed = EmoteFlingConfig.SpinSpeed,
+        AirWalkEnabled = EmoteFlingConfig.AirWalkEnabled,
         ToggleKey = (EmoteFlingConfig.ToggleKey and typeof(EmoteFlingConfig.ToggleKey) == "EnumItem") and EmoteFlingConfig.ToggleKey.Name or "X",
         QuickFireKey = (EmoteFlingConfig.QuickFireKey and typeof(EmoteFlingConfig.QuickFireKey) == "EnumItem") and EmoteFlingConfig.QuickFireKey.Name or nil,
     }
@@ -116,7 +121,6 @@ local function SaveConfig()
 end
 
 local function LoadConfig()
-    -- Big O: O(n) for JSON decoding
     local fileExists = false
     if type(isfile) == "function" then
         pcall(function() fileExists = isfile(CONFIG_FILE) end)
@@ -136,19 +140,23 @@ local function LoadConfig()
         local decodeOk, config = pcall(function() return HttpService:JSONDecode(content) end)
 
         if decodeOk and type(config) == "table" then
-            EmoteFlingConfig.Armed = config.Armed or false
+            EmoteFlingConfig.Armed = config.Armed ~= false
             EmoteFlingConfig.AnimId = config.AnimId or "133566007754001"
             EmoteFlingConfig.Speed = config.Speed or 16
             EmoteFlingConfig.UseCustomId = config.UseCustomId or false
             EmoteFlingConfig.CustomId = config.CustomId or ""
             EmoteFlingConfig.NotificationsEnabled = config.NotificationsEnabled ~= false
-            EmoteFlingConfig.FloatingButtonsEnabled = config.FloatingButtonsEnabled or false
-            EmoteFlingConfig.antiFallEnabled = config.antiFallEnabled or false
-            EmoteFlingConfig.godEnabled = config.godEnabled or false
-            EmoteFlingConfig.antiFlingEnabled = config.antiFlingEnabled or false
-            EmoteFlingConfig.noclipEnabled = config.noclipEnabled or false
+            EmoteFlingConfig.FloatingButtonsEnabled = config.FloatingButtonsEnabled ~= false
+            -- Luôn tự động bật Anti-Fall Damage mỗi khi chạy script
+            EmoteFlingConfig.antiFallEnabled = true
+            EmoteFlingConfig.godEnabled = config.godEnabled ~= false
+            EmoteFlingConfig.antiFlingEnabled = config.antiFlingEnabled ~= false
+            EmoteFlingConfig.noclipEnabled = config.noclipEnabled ~= false
             EmoteFlingConfig.AutoStopOnDeath = config.AutoStopOnDeath ~= false
-            EmoteFlingConfig.FloatingButtonScale = math.clamp(tonumber(config.FloatingButtonScale) or 1.0, 0.5, 3.0)
+            EmoteFlingConfig.SpinFlingEnabled = config.SpinFlingEnabled or false
+            EmoteFlingConfig.SpinSpeed = math.clamp(tonumber(config.SpinSpeed) or 50, 10, 150)
+            EmoteFlingConfig.AirWalkEnabled = config.AirWalkEnabled or false
+            EmoteFlingConfig.FloatingButtonScale = math.clamp(tonumber(config.FloatingButtonScale) or 0.5, 0.4, 2.0)
 
             if config.ToggleKey then
                 pcall(function() EmoteFlingConfig.ToggleKey = Enum.KeyCode[config.ToggleKey] end)
@@ -168,7 +176,6 @@ end
 local ConfigLoaded = LoadConfig()
 
 local function GetPresetNameFromId(id)
-    -- Big O: O(n) where n is the number of presets
     for name, presetId in pairs(PresetAnimations) do
         if presetId == id then return name end
     end
@@ -179,7 +186,6 @@ end
 -- STRICT ANIMATION ID RESOLUTION & VALIDATION
 -- ============================================================================
 local function ResolveAnimationId(rawId)
-    -- Big O: O(1) for pattern matching and remote query resolution
     if not rawId or type(rawId) ~= "string" or rawId == "" or rawId:match("^%s*$") then return nil end
     local numStr = rawId:match("%d+")
     if not numStr then return nil end
@@ -348,11 +354,10 @@ local function FireEmoteFling()
         local flip = 1
         local timeout = tick() + 300
 
-        -- Big O: O(1) constant time execution per engine frame
         while EmoteFlingConfig.Active and not animStopped do
             if tick() > timeout then break end
 
-            RunService.Heartbeat:Wait()
+            local dt = RunService.Heartbeat:Wait()
 
             local c = LocalPlayer.Character
             local r = c and c:FindFirstChild("HumanoidRootPart")
@@ -371,6 +376,11 @@ local function FireEmoteFling()
                 RunService.RenderStepped:Wait()
 
                 if not EmoteFlingConfig.Active then break end
+
+                -- Tính năng 1 (v3.0): Spin Fling xoay nhân vật tăng diện tích va chạm
+                if EmoteFlingConfig.SpinFlingEnabled then
+                    r.CFrame = r.CFrame * CFrame.Angles(0, math.rad(EmoteFlingConfig.SpinSpeed * 12 * (dt or 0.016)), 0)
+                end
 
                 if dir.Magnitude > 0 then
                     local spd = EmoteFlingConfig.Speed
@@ -393,7 +403,7 @@ local function FireEmoteFling()
 end
 
 -- ============================================================================
--- UI
+-- UI (DELTA MOBILE COMPACT)
 -- ============================================================================
 VaporLens:SetTheme({
     -- Window
@@ -431,8 +441,8 @@ VaporLens:SetTheme({
 -- Compact sizing for Delta, especially on smaller mobile screens.
 local camera = workspace.CurrentCamera
 local viewport = camera and camera.ViewportSize or Vector2.new(390, 844)
-local compactWidth = math.clamp(viewport.X - 24, 260, 300)
-local compactHeight = math.clamp(viewport.Y - 120, 360, 440)
+local compactWidth = math.clamp(viewport.X - 24, 240, 285)
+local compactHeight = math.clamp(viewport.Y - 120, 320, 410)
 
 local uiWindow = VaporLens:CreateWindow({
     Title = "Emote Fling",
@@ -507,6 +517,36 @@ flingTab:CreateSlider({
     end,
 })
 
+-- ============================================================================
+-- v3.0 NEW FEATURES: SPIN FLING & WALK ON AIR
+-- ============================================================================
+flingTab:CreateToggle({
+    Name = "Spin Fling (Xoay khi Fling)",
+    CurrentValue = EmoteFlingConfig.SpinFlingEnabled,
+    Callback = function(state)
+        EmoteFlingConfig.SpinFlingEnabled = state
+        SaveConfig()
+        if UI_Loaded then
+            Notify({
+                Title = "Spin Fling",
+                Content = state and "Đã bật Spin Fling (v3.0)." or "Đã tắt Spin Fling.",
+                Duration = 2,
+                Icon = "rotate-cw"
+            })
+        end
+    end,
+})
+
+flingTab:CreateSlider({
+    Name = "Spin Speed",
+    Range = { 10, 150 },
+    CurrentValue = EmoteFlingConfig.SpinSpeed,
+    Callback = function(val)
+        EmoteFlingConfig.SpinSpeed = val
+        SaveConfig()
+    end,
+})
+
 flingTab:CreateButton({
     Name = "Execute / Stop Fling",
     Callback = function()
@@ -553,7 +593,7 @@ uiWindow:CreateToggleKeybind(flingTab, {
 })
 
 -- ============================================================================
--- SUPPLEMENT: SHOW FLOATING BUTTONS TOGGLE & FLOATING BUTTONS
+-- SUPPLEMENT: SHOW FLOATING BUTTONS TOGGLE & FLOATING BUTTONS (MOBILE COMPACT)
 -- ============================================================================
 local floatingButtons = {}
 
@@ -567,7 +607,6 @@ local function fireWithSpecificId(animId)
 end
 
 local function destroyFloatingButtons()
-    -- Big O: O(n) where n is the number of active floating buttons
     for _, fab in ipairs(floatingButtons) do
         if fab.Instance and fab.Instance.Parent then
             pcall(function() fab.Instance:Destroy() end)
@@ -579,10 +618,10 @@ end
 local function createFloatingButtons()
     if #floatingButtons > 0 then return end
 
-    local scale = EmoteFlingConfig.FloatingButtonScale
-    local BTN_SZ = math.max(44, math.floor(48 * scale))
-    local GAP = math.floor(8 * scale)
-    local PAD = math.floor(80 * scale)
+    local scale = math.clamp(tonumber(EmoteFlingConfig.FloatingButtonScale) or 0.5, 0.4, 2.0)
+    local BTN_SZ = math.max(28, math.floor(38 * scale))
+    local GAP = math.max(3, math.floor(6 * scale))
+    local PAD = math.max(12, math.floor(24 * scale))
 
     local buttonInfos = {}
 
@@ -613,7 +652,7 @@ local function createFloatingButtons()
             Text = info.Text,
             Icon = "hand-metal",
             Size = BTN_SZ,
-            Position = UDim2.new(1, -150, 0, 0),
+            Position = UDim2.new(1, -110, 0, 0),
             ClickCallback = clickHandler,
             DragEnabled = true,
             DragThreshold = 4,
@@ -625,8 +664,18 @@ local function createFloatingButtons()
         task.defer(function()
             local instance = fab.Instance
             if not instance or not instance.Parent then return end
-            local width = instance.AbsoluteSize.X
-            local yOffset = PAD + (i - 1) * (BTN_SZ + GAP)
+
+            local uiScale = instance:FindFirstChildOfClass("UIScale")
+            if not uiScale then
+                uiScale = Instance.new("UIScale")
+                uiScale.Parent = instance
+            end
+            uiScale.Scale = math.clamp(scale * 1.35, 0.55, 1.3)
+
+            local width = instance.AbsoluteSize.X * uiScale.Scale
+            local height = instance.AbsoluteSize.Y * uiScale.Scale
+            local stepY = math.max(BTN_SZ + GAP, height + GAP)
+            local yOffset = PAD + (i - 1) * stepY
             fab:SetPosition(UDim2.new(1, -PAD - width, 0, yOffset))
         end)
 
@@ -652,12 +701,12 @@ flingTab:CreateToggle({
 
 flingTab:CreateSlider({
     Name = "Floating Button Scale",
-    Range = {0.5, 3.0},
+    Range = {0.4, 2.0},
     Increment = 0.1,
     CurrentValue = EmoteFlingConfig.FloatingButtonScale,
     Flag = "FloatingButtonScale",
     Callback = function(value)
-        EmoteFlingConfig.FloatingButtonScale = math.clamp(value, 0.5, 3.0)
+        EmoteFlingConfig.FloatingButtonScale = math.clamp(value, 0.4, 2.0)
         SaveConfig()
         if EmoteFlingConfig.FloatingButtonsEnabled then
             destroyFloatingButtons()
@@ -667,9 +716,66 @@ flingTab:CreateSlider({
 })
 
 -- ============================================================================
--- SECTION: EXTRA UTILITIES (SAFE SPOT & PHYSICS)
+-- SECTION: EXTRA UTILITIES (AIR WALK, SAFE SPOT & PHYSICS)
 -- ============================================================================
 flingTab:CreateSection("Extra Utilities")
+
+local function DestroyAirWalkPart()
+    if AirWalkPart then
+        pcall(function() AirWalkPart:Destroy() end)
+        AirWalkPart = nil
+    end
+end
+
+local function OnAirWalkToggle(state, isInitialization)
+    EmoteFlingConfig.AirWalkEnabled = state
+    if state then
+        DisconnectConnection("airWalkConn")
+        local conn = RunService.Heartbeat:Connect(function()
+            if not EmoteFlingConfig.AirWalkEnabled then
+                DestroyAirWalkPart()
+                DisconnectConnection("airWalkConn")
+                return
+            end
+
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                if not AirWalkPart or not AirWalkPart.Parent then
+                    AirWalkPart = Instance.new("Part")
+                    AirWalkPart.Name = "EmoteFling_AirPlatform"
+                    AirWalkPart.Size = Vector3.new(10, 1, 10)
+                    AirWalkPart.Anchored = true
+                    AirWalkPart.CanCollide = true
+                    AirWalkPart.Transparency = 0.85
+                    AirWalkPart.Material = Enum.Material.ForceField
+                    AirWalkPart.Color = Color3.fromRGB(0, 130, 255)
+                    AirWalkPart.Parent = workspace
+                end
+                AirWalkPart.CFrame = CFrame.new(hrp.Position.X, hrp.Position.Y - 3.5, hrp.Position.Z)
+            end
+        end)
+        RegisterConnection("airWalkConn", conn)
+        if not isInitialization then
+            Notify({ Title = "Walk on Air", Content = "Đã bật sàn đi trên không (v3.0).", Duration = 2, Icon = "layers" })
+        end
+    else
+        DisconnectConnection("airWalkConn")
+        DestroyAirWalkPart()
+        if not isInitialization then
+            Notify({ Title = "Walk on Air", Content = "Đã tắt sàn đi trên không.", Duration = 2, Icon = "layers" })
+        end
+    end
+    SaveConfig()
+end
+
+flingTab:CreateToggle({
+    Name = "Walk on Air (Đi trên không)",
+    CurrentValue = EmoteFlingConfig.AirWalkEnabled,
+    Callback = function(state)
+        OnAirWalkToggle(state, not UI_Loaded)
+    end,
+})
 
 flingTab:CreateToggle({
     Name = "Auto Stop Fling On Death",
@@ -864,7 +970,6 @@ local function OnAntiFlingToggle(Value, isInitialization)
 
         DisconnectConnection("antiFlingLoopConn")
 
-        -- Big O: O(1) mathematical vector magnitude evaluations
         local conn = RunService.Stepped:Connect(function(_, dt)
             if not EmoteFlingConfig.antiFlingEnabled then return end
 
@@ -985,7 +1090,6 @@ local function HookNoClip(char)
         end
     end
 
-    -- Big O: O(n) part iteration during setup
     for _, part in ipairs(char:GetDescendants()) do
         registerPart(part)
     end
@@ -999,7 +1103,6 @@ local function HookNoClip(char)
             DisconnectConnection("noclipAddedConn")
             return
         end
-        -- Big O: O(n) per frame for state enforcement where n is BasePart count
         for i = 1, #parts do
             local part = parts[i]
             if part.Parent and part.CanCollide then
@@ -1047,49 +1150,61 @@ noclipToggle = flingTab:CreateToggle({
 })
 
 -- ============================================================================
--- UI UPDATE LOG 2.0 TAB
+-- UI UPDATE LOG 3.0 TAB
 -- ============================================================================
-local updateLogTab = uiWindow:CreateTab({ Title = "Update Log 2.0", Icon = "file-text" })
+local updateLogTab = uiWindow:CreateTab({ Title = "Update Log 3.0", Icon = "file-text" })
 
-updateLogTab:CreateSection("Version 2.0 Highlights")
+updateLogTab:CreateSection("Version 3.0 Highlights")
 
 updateLogTab:CreateButton({
-    Name = "v2.0: Added Safe Spot & Teleport",
+    Name = "v3.0: Auto-Enable Anti-Fall Damage",
     Callback = function()
         Notify({
-            Title = "Update Log 2.0",
-            Content = "Lưu và dịch chuyển về vị trí an toàn trong tab Emote Fling.",
+            Title = "Update Log 3.0",
+            Content = "Tự động kích hoạt Anti-Fall Damage ngay khi chạy script.",
+            Duration = 3,
+            Icon = "shield"
+        })
+    end,
+})
+
+updateLogTab:CreateButton({
+    Name = "v3.0: Added Spin Fling & Speed",
+    Callback = function()
+        Notify({
+            Title = "Update Log 3.0",
+            Content = "Xoay tròn nhân vật khi Fling kèm thanh chỉnh tốc độ xoay (10-150).",
+            Duration = 3,
+            Icon = "rotate-cw"
+        })
+    end,
+})
+
+updateLogTab:CreateButton({
+    Name = "v3.0: Added Walk on Air Platform",
+    Callback = function()
+        Notify({
+            Title = "Update Log 3.0",
+            Content = "Tạo bệ đỡ vô hình dưới chân để đi trên không trung và tránh rơi vực.",
+            Duration = 3,
+            Icon = "layers"
+        })
+    end,
+})
+
+updateLogTab:CreateSection("Previous Changelog (v2.0 & v1.x)")
+
+updateLogTab:CreateButton({
+    Name = "v2.0: Safe Spot, Reset Physics & Auto-Stop",
+    Callback = function()
+        Notify({
+            Title = "Changelog v2.0",
+            Content = "Thêm Save/Teleport Safe Spot, Reset Physics và tự dừng fling khi chết.",
             Duration = 3,
             Icon = "map-pin"
         })
     end,
 })
-
-updateLogTab:CreateButton({
-    Name = "v2.0: Reset Physics & Auto-Stop",
-    Callback = function()
-        Notify({
-            Title = "Update Log 2.0",
-            Content = "Thêm Reset Character Physics và tự dừng fling khi nhân vật chết.",
-            Duration = 3,
-            Icon = "refresh-cw"
-        })
-    end,
-})
-
-updateLogTab:CreateButton({
-    Name = "v2.0: Dropkick & Fling Core Untouched",
-    Callback = function()
-        Notify({
-            Title = "Update Log 2.0",
-            Content = "Giữ nguyên hệ thống Dropkick / Emote Fling và preset có sẵn.",
-            Duration = 3,
-            Icon = "check-circle"
-        })
-    end,
-})
-
-updateLogTab:CreateSection("Previous Changelog")
 
 updateLogTab:CreateButton({
     Name = "v1.x: Presets, Floating Buttons & Guards",
@@ -1125,6 +1240,7 @@ _G.EmoteFling_GlobalCleanup = function()
     end
 
     pcall(function() destroyFloatingButtons() end)
+    pcall(function() DestroyAirWalkPart() end)
 
     if EmoteFlingConfig.Active then
         EmoteFlingConfig.Active = false
@@ -1135,7 +1251,6 @@ _G.EmoteFling_GlobalCleanup = function()
     end
 end
 
--- UI Destruction Hook
 if uiWindow and typeof(uiWindow) == "table" and type(uiWindow.Destroy) == "function" then
     local originalDestroy = uiWindow.Destroy
     uiWindow.Destroy = function(self, ...)
@@ -1148,9 +1263,8 @@ end
 
 UI_Loaded = true
 
-if EmoteFlingConfig.antiFallEnabled and not EventConnections["antiFallRespawnConn"] then
-    OnAntiFallToggle(true, true)
-end
+-- Tự động kích hoạt Anti-Fall Damage ngay khi load
+OnAntiFallToggle(true, true)
 
 if EmoteFlingConfig.godEnabled and not EventConnections["godRespawnConn"] then
     OnGodToggle(true, true)
@@ -1164,12 +1278,16 @@ if EmoteFlingConfig.noclipEnabled and not EventConnections["noclipLoopConn"] the
     OnNoClipToggle(true, true)
 end
 
+if EmoteFlingConfig.AirWalkEnabled and not EventConnections["airWalkConn"] then
+    OnAirWalkToggle(true, true)
+end
+
 if EmoteFlingConfig.FloatingButtonsEnabled and #floatingButtons == 0 then
     createFloatingButtons()
 end
 
 if ConfigLoaded then
-    Notify({ Title = "Emote Fling", Content = "Config loaded and synced (v" .. SCRIPT_VERSION .. ").", Duration = 2, Icon = "check-circle" })
+    Notify({ Title = "Emote Fling", Content = "Config loaded & Anti-Fall active (v" .. SCRIPT_VERSION .. ").", Duration = 2, Icon = "check-circle" })
 else
-    Notify({ Title = "Emote Fling", Content = "Module loaded - v" .. SCRIPT_VERSION .. " (Defaults).", Duration = 3, Icon = "check-circle" })
+    Notify({ Title = "Emote Fling", Content = "Module loaded - v" .. SCRIPT_VERSION .. " (Anti-Fall Auto).", Duration = 3, Icon = "check-circle" })
 end
