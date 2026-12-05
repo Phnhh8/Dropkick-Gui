@@ -38,7 +38,7 @@ local EmoteFlingConfig = {
     QuickFireKey = Enum.KeyCode.T,
     NotificationsEnabled = true,
     FloatingButtonsEnabled = true,
-    FloatingButtonScale = 0.5,
+    FloatingButtonScale = 0.7,
     antiFallEnabled = true,
     godEnabled = true,
     antiFlingEnabled = true,
@@ -156,7 +156,7 @@ local function LoadConfig()
             EmoteFlingConfig.SpinFlingEnabled = config.SpinFlingEnabled or false
             EmoteFlingConfig.SpinSpeed = math.clamp(tonumber(config.SpinSpeed) or 50, 10, 150)
             EmoteFlingConfig.AirWalkEnabled = config.AirWalkEnabled or false
-            EmoteFlingConfig.FloatingButtonScale = math.clamp(tonumber(config.FloatingButtonScale) or 0.5, 0.4, 2.0)
+            EmoteFlingConfig.FloatingButtonScale = math.clamp(tonumber(config.FloatingButtonScale) or 0.7, 0.5, 3.0)
 
             if config.ToggleKey then
                 pcall(function() EmoteFlingConfig.ToggleKey = Enum.KeyCode[config.ToggleKey] end)
@@ -403,46 +403,32 @@ local function FireEmoteFling()
 end
 
 -- ============================================================================
--- UI (DELTA MOBILE COMPACT)
+-- UI
 -- ============================================================================
 VaporLens:SetTheme({
-    -- Window
     Glass = Color3.fromRGB(8, 12, 20),
     GlassTransp = 0.35,
     Border = Color3.fromRGB(25, 40, 65),
     BorderTransp = 0.45,
-
-    -- Accent
     Glow = Color3.fromRGB(0, 130, 255),
-
-    -- Text
     Primary = Color3.fromRGB(235, 245, 255),
     Secondary = Color3.fromRGB(145, 165, 185),
     SecTransp = 0,
-
-    -- Elements
     ElemBg = Color3.fromRGB(15, 22, 35),
     ElemTransp = 0.50,
     ElemHoverTransp = 0.25,
     ElemBdrTransp = 0.70,
-
-    -- Controls
     ToggleOff = Color3.fromRGB(25, 35, 50),
     SliderTrack = Color3.fromRGB(10, 15, 25),
     InputBg = Color3.fromRGB(6, 8, 14),
-
-    -- Section label
     SectionTransp = 0.35,
-
-    -- Notification
     NotifBg = Color3.fromRGB(4, 6, 10),
 })
 
--- Compact sizing for Delta, especially on smaller mobile screens.
 local camera = workspace.CurrentCamera
 local viewport = camera and camera.ViewportSize or Vector2.new(390, 844)
-local compactWidth = math.clamp(viewport.X - 24, 240, 285)
-local compactHeight = math.clamp(viewport.Y - 120, 320, 410)
+local compactWidth = math.clamp(viewport.X - 24, 260, 300)
+local compactHeight = math.clamp(viewport.Y - 120, 360, 440)
 
 local uiWindow = VaporLens:CreateWindow({
     Title = "Emote Fling",
@@ -593,7 +579,7 @@ uiWindow:CreateToggleKeybind(flingTab, {
 })
 
 -- ============================================================================
--- SUPPLEMENT: SHOW FLOATING BUTTONS TOGGLE & FLOATING BUTTONS (MOBILE COMPACT)
+-- SUPPLEMENT: SHOW FLOATING BUTTONS TOGGLE & FLOATING BUTTONS
 -- ============================================================================
 local floatingButtons = {}
 
@@ -618,10 +604,10 @@ end
 local function createFloatingButtons()
     if #floatingButtons > 0 then return end
 
-    local scale = math.clamp(tonumber(EmoteFlingConfig.FloatingButtonScale) or 0.5, 0.4, 2.0)
-    local BTN_SZ = math.max(28, math.floor(38 * scale))
-    local GAP = math.max(3, math.floor(6 * scale))
-    local PAD = math.max(12, math.floor(24 * scale))
+    local scale = EmoteFlingConfig.FloatingButtonScale
+    local BTN_SZ = math.max(44, math.floor(48 * scale))
+    local GAP = math.floor(8 * scale)
+    local PAD = math.floor(80 * scale)
 
     local buttonInfos = {}
 
@@ -652,7 +638,7 @@ local function createFloatingButtons()
             Text = info.Text,
             Icon = "hand-metal",
             Size = BTN_SZ,
-            Position = UDim2.new(1, -110, 0, 0),
+            Position = UDim2.new(1, -150, 0, 0),
             ClickCallback = clickHandler,
             DragEnabled = true,
             DragThreshold = 4,
@@ -664,18 +650,8 @@ local function createFloatingButtons()
         task.defer(function()
             local instance = fab.Instance
             if not instance or not instance.Parent then return end
-
-            local uiScale = instance:FindFirstChildOfClass("UIScale")
-            if not uiScale then
-                uiScale = Instance.new("UIScale")
-                uiScale.Parent = instance
-            end
-            uiScale.Scale = math.clamp(scale * 1.35, 0.55, 1.3)
-
-            local width = instance.AbsoluteSize.X * uiScale.Scale
-            local height = instance.AbsoluteSize.Y * uiScale.Scale
-            local stepY = math.max(BTN_SZ + GAP, height + GAP)
-            local yOffset = PAD + (i - 1) * stepY
+            local width = instance.AbsoluteSize.X
+            local yOffset = PAD + (i - 1) * (BTN_SZ + GAP)
             fab:SetPosition(UDim2.new(1, -PAD - width, 0, yOffset))
         end)
 
@@ -701,12 +677,12 @@ flingTab:CreateToggle({
 
 flingTab:CreateSlider({
     Name = "Floating Button Scale",
-    Range = {0.4, 2.0},
+    Range = {0.5, 3.0},
     Increment = 0.1,
     CurrentValue = EmoteFlingConfig.FloatingButtonScale,
     Flag = "FloatingButtonScale",
     Callback = function(value)
-        EmoteFlingConfig.FloatingButtonScale = math.clamp(value, 0.4, 2.0)
+        EmoteFlingConfig.FloatingButtonScale = math.clamp(value, 0.5, 3.0)
         SaveConfig()
         if EmoteFlingConfig.FloatingButtonsEnabled then
             destroyFloatingButtons()
