@@ -1,4 +1,4 @@
--- PhnhhLibrary (Noel Edition: Đỏ - Trắng - Xanh lá, tương thích Script #6.lua)
+-- VaporNoelLib.lua (Standalone Library - Đỏ / Trắng / Xanh lá)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -19,8 +19,7 @@ end
 local function MakeDraggable(dragHandle, target, opts)
 	opts = opts or {}
 	local threshold = opts.DragThreshold or 4
-	local dragging = false
-	local moved = false
+	local dragging, moved = false, false
 	local dragStart, startPos, activeInput
 
 	dragHandle.InputBegan:Connect(function(input)
@@ -37,15 +36,11 @@ local function MakeDraggable(dragHandle, target, opts)
 		if not dragging or input ~= activeInput then return end
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			local delta = input.Position - dragStart
-			if delta.Magnitude > threshold then
-				moved = true
-			end
+			if delta.Magnitude > threshold then moved = true end
 			if moved then
 				target.Position = UDim2.new(
-					startPos.X.Scale,
-					startPos.X.Offset + delta.X,
-					startPos.Y.Scale,
-					startPos.Y.Offset + delta.Y
+					startPos.X.Scale, startPos.X.Offset + delta.X,
+					startPos.Y.Scale, startPos.Y.Offset + delta.Y
 				)
 			end
 		end
@@ -61,6 +56,14 @@ local function MakeDraggable(dragHandle, target, opts)
 		end
 	end)
 end
+
+local Palette = {
+	Red = Color3.fromRGB(215, 38, 56),
+	Green = Color3.fromRGB(26, 155, 88),
+	Snow = Color3.fromRGB(248, 250, 252),
+	PineDark = Color3.fromRGB(16, 36, 28),
+	CrimsonDark = Color3.fromRGB(48, 16, 22),
+}
 
 local IconGlyphs = {
 	["hand-metal"] = "❄",
@@ -85,30 +88,17 @@ local IconGlyphs = {
 	["plane"] = "★",
 }
 
-local NoelPalette = {
-	Red = Color3.fromRGB(215, 38, 56),
-	Green = Color3.fromRGB(26, 155, 88),
-	Snow = Color3.fromRGB(248, 250, 252),
-	PineDark = Color3.fromRGB(16, 36, 28),
-	CrimsonDark = Color3.fromRGB(46, 16, 22),
-}
-
-local VaporLibrary = {}
-VaporLibrary.__index = VaporLibrary
-
 local Theme = {
 	Glass = Color3.fromRGB(18, 12, 16),
 	GlassTransp = 0.25,
-	Border = NoelPalette.Red,
+	Border = Palette.Red,
 	BorderTransp = 0.35,
-	Glow = NoelPalette.Red,
-	Primary = NoelPalette.Snow,
+	Glow = Palette.Red,
+	Primary = Palette.Snow,
 	Secondary = Color3.fromRGB(215, 228, 222),
 	SecTransp = 0,
 	ElemBg = Color3.fromRGB(24, 34, 30),
 	ElemTransp = 0.38,
-	ElemHoverTransp = 0.18,
-	ElemBdrTransp = 0.55,
 	ToggleOff = Color3.fromRGB(58, 24, 30),
 	SliderTrack = Color3.fromRGB(14, 24, 20),
 	InputBg = Color3.fromRGB(14, 10, 13),
@@ -116,29 +106,29 @@ local Theme = {
 	NotifBg = Color3.fromRGB(15, 14, 18),
 }
 
-function VaporLibrary:SetTheme(custom)
+local VaporNoelLib = {}
+local notifCounter = 0
+
+function VaporNoelLib:SetTheme(custom)
 	for k, v in pairs(custom or {}) do
 		Theme[k] = v
 	end
-	-- Giữ tông Noel cho các khóa accent mặc định nếu Script #6 truyền màu xanh vào
-	Theme.Glow = NoelPalette.Red
-	Theme.Border = NoelPalette.Green
-	Theme.Primary = NoelPalette.Snow
+	Theme.Glow = Palette.Red
+	Theme.Border = Palette.Green
+	Theme.Primary = Palette.Snow
 end
 
-local notifCounter = 0
-
-function VaporLibrary:Notify(data)
+function VaporNoelLib:Notify(data)
 	data = data or {}
 	notifCounter += 1
 	local cycle = notifCounter % 3
-	local accentColor = (cycle == 1 and NoelPalette.Red) or (cycle == 2 and NoelPalette.Green) or NoelPalette.Snow
+	local accentColor = (cycle == 1 and Palette.Red) or (cycle == 2 and Palette.Green) or Palette.Snow
 
 	local parent = GetGuiParent()
-	local gui = parent:FindFirstChild("VaporNotifGui")
+	local gui = parent:FindFirstChild("VaporNoelNotifGui")
 	if not gui then
 		gui = Instance.new("ScreenGui")
-		gui.Name = "VaporNotifGui"
+		gui.Name = "VaporNoelNotifGui"
 		gui.ResetOnSpawn = false
 		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 		gui.Parent = parent
@@ -171,18 +161,18 @@ function VaporLibrary:Notify(data)
 	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 10)
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = (cycle == 1 and NoelPalette.Green) or NoelPalette.Red
+	stroke.Color = (cycle == 1 and Palette.Green) or Palette.Red
 	stroke.Thickness = 1.2
 	stroke.Transparency = 0.25
 	stroke.Parent = card
 
-	local accent = Instance.new("Frame")
-	accent.Size = UDim2.new(0, 4, 0.68, 0)
-	accent.Position = UDim2.new(0, 10, 0.16, 0)
-	accent.BackgroundColor3 = accentColor
-	accent.BorderSizePixel = 0
-	accent.Parent = card
-	Instance.new("UICorner", accent).CornerRadius = UDim.new(1, 0)
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 4, 0.68, 0)
+	bar.Position = UDim2.new(0, 10, 0.16, 0)
+	bar.BackgroundColor3 = accentColor
+	bar.BorderSizePixel = 0
+	bar.Parent = card
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 
 	local iconLbl = Instance.new("TextLabel")
 	iconLbl.BackgroundTransparency = 1
@@ -210,7 +200,7 @@ function VaporLibrary:Notify(data)
 	title.Font = Enum.Font.GothamBold
 	title.TextSize = 13
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextColor3 = NoelPalette.Snow
+	title.TextColor3 = Palette.Snow
 	title.Text = tostring(data.Title or "Notification")
 	title.Parent = card
 
@@ -236,14 +226,14 @@ function VaporLibrary:Notify(data)
 	end)
 end
 
-function VaporLibrary:CreateWindow(opts)
+function VaporNoelLib:CreateWindow(opts)
 	opts = opts or {}
 	local parent = GetGuiParent()
-	local old = parent:FindFirstChild("VaporLensUI")
+	local old = parent:FindFirstChild("VaporNoelUI")
 	if old then pcall(function() old:Destroy() end) end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "VaporLensUI"
+	gui.Name = "VaporNoelUI"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = parent
@@ -265,24 +255,24 @@ function VaporLibrary:CreateWindow(opts)
 	Instance.new("UICorner", main).CornerRadius = UDim.new(0, 12)
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Color = NoelPalette.Red
+	stroke.Color = Palette.Red
 	stroke.Thickness = 1.4
 	stroke.Transparency = 0.25
 	stroke.Parent = main
 
 	local header = Instance.new("Frame")
 	header.Size = UDim2.new(1, 0, 0, 42)
-	header.BackgroundColor3 = NoelPalette.PineDark
+	header.BackgroundColor3 = Palette.PineDark
 	header.BackgroundTransparency = 0.25
 	header.BorderSizePixel = 0
 	header.Parent = main
 
-	local candyBar = Instance.new("Frame")
-	candyBar.Size = UDim2.new(1, 0, 0, 3)
-	candyBar.Position = UDim2.new(0, 0, 1, -3)
-	candyBar.BackgroundColor3 = NoelPalette.Red
-	candyBar.BorderSizePixel = 0
-	candyBar.Parent = header
+	local stripe = Instance.new("Frame")
+	stripe.Size = UDim2.new(1, 0, 0, 3)
+	stripe.Position = UDim2.new(0, 0, 1, -3)
+	stripe.BackgroundColor3 = Palette.Red
+	stripe.BorderSizePixel = 0
+	stripe.Parent = header
 
 	local titleLbl = Instance.new("TextLabel")
 	titleLbl.BackgroundTransparency = 1
@@ -291,8 +281,8 @@ function VaporLibrary:CreateWindow(opts)
 	titleLbl.Font = Enum.Font.GothamBold
 	titleLbl.TextSize = 13
 	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
-	titleLbl.TextColor3 = NoelPalette.Snow
-	titleLbl.Text = tostring(opts.Title or "Noel Vapor")
+	titleLbl.TextColor3 = Palette.Snow
+	titleLbl.Text = tostring(opts.Title or "Vapor Noel")
 	titleLbl.Parent = header
 
 	local subLbl = Instance.new("TextLabel")
@@ -309,9 +299,9 @@ function VaporLibrary:CreateWindow(opts)
 	local closeBtn = Instance.new("TextButton")
 	closeBtn.Size = UDim2.new(0, 26, 0, 26)
 	closeBtn.Position = UDim2.new(1, -34, 0.5, -13)
-	closeBtn.BackgroundColor3 = NoelPalette.Red
+	closeBtn.BackgroundColor3 = Palette.Red
 	closeBtn.Text = "×"
-	closeBtn.TextColor3 = NoelPalette.Snow
+	closeBtn.TextColor3 = Palette.Snow
 	closeBtn.Font = Enum.Font.GothamBold
 	closeBtn.TextSize = 16
 	closeBtn.Parent = header
@@ -360,11 +350,11 @@ function VaporLibrary:CreateWindow(opts)
 	function win:CreateTab(tabOpts)
 		tabOpts = tabOpts or {}
 		local tabBtn = Instance.new("TextButton")
-		tabBtn.Size = UDim2.new(0, 92, 1, 0)
-		tabBtn.BackgroundColor3 = NoelPalette.PineDark
+		tabBtn.Size = UDim2.new(0, 96, 1, 0)
+		tabBtn.BackgroundColor3 = Palette.PineDark
 		tabBtn.BackgroundTransparency = 0.25
 		tabBtn.Text = tostring(tabOpts.Title or "Tab")
-		tabBtn.TextColor3 = NoelPalette.Snow
+		tabBtn.TextColor3 = Palette.Snow
 		tabBtn.Font = Enum.Font.GothamSemibold
 		tabBtn.TextSize = 11
 		tabBtn.Parent = tabBar
@@ -387,18 +377,19 @@ function VaporLibrary:CreateWindow(opts)
 		local function selectTab()
 			for _, t in ipairs(win.Tabs) do
 				t.Page.Visible = false
-				t.Button.BackgroundColor3 = NoelPalette.PineDark
+				t.Button.BackgroundColor3 = Palette.PineDark
 				t.Button.TextColor3 = Theme.Secondary
 			end
 			page.Visible = true
-			tabBtn.BackgroundColor3 = NoelPalette.Red
-			tabBtn.TextColor3 = NoelPalette.Snow
+			tabBtn.BackgroundColor3 = Palette.Red
+			tabBtn.TextColor3 = Palette.Snow
 		end
 		tabBtn.MouseButton1Click:Connect(selectTab)
 		table.insert(win.Tabs, { Button = tabBtn, Page = page })
 		if #win.Tabs == 1 then selectTab() end
 
 		local api = {}
+
 		function api:CreateSection(text)
 			local lbl = Instance.new("TextLabel")
 			lbl.Size = UDim2.new(1, -4, 0, 18)
@@ -412,23 +403,26 @@ function VaporLibrary:CreateWindow(opts)
 		end
 
 		function api:CreateButton(o)
+			o = o or {}
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, -4, 0, 32)
-			btn.BackgroundColor3 = NoelPalette.CrimsonDark
+			btn.BackgroundColor3 = Palette.CrimsonDark
 			btn.BackgroundTransparency = 0.22
 			btn.Text = tostring(o.Name or "Button")
-			btn.TextColor3 = NoelPalette.Snow
+			btn.TextColor3 = Palette.Snow
 			btn.Font = Enum.Font.GothamMedium
 			btn.TextSize = 11
 			btn.Parent = page
 			Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 			local s = Instance.new("UIStroke", btn)
-			s.Color = NoelPalette.Red
+			s.Color = Palette.Red
 			s.Transparency = 0.55
 			btn.MouseButton1Click:Connect(function() if o.Callback then pcall(o.Callback) end end)
+			return btn
 		end
 
 		function api:CreateToggle(o)
+			o = o or {}
 			local state = o.CurrentValue == true
 			local frame = Instance.new("Frame")
 			frame.Size = UDim2.new(1, -4, 0, 34)
@@ -442,7 +436,7 @@ function VaporLibrary:CreateWindow(opts)
 			lbl.Position = UDim2.new(0, 10, 0, 0)
 			lbl.Size = UDim2.new(1, -60, 1, 0)
 			lbl.Text = tostring(o.Name or "Toggle")
-			lbl.TextColor3 = NoelPalette.Snow
+			lbl.TextColor3 = Palette.Snow
 			lbl.Font = Enum.Font.GothamMedium
 			lbl.TextSize = 11
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -457,21 +451,25 @@ function VaporLibrary:CreateWindow(opts)
 
 			local knob = Instance.new("Frame")
 			knob.Size = UDim2.new(0, 16, 0, 16)
-			knob.BackgroundColor3 = NoelPalette.Snow
+			knob.BackgroundColor3 = Palette.Snow
 			knob.Parent = pill
 			Instance.new("UICorner", knob).CornerRadius = UDim.new(1, 0)
 
 			local function refresh(fire)
-				pill.BackgroundColor3 = state and NoelPalette.Green or NoelPalette.Red
+				pill.BackgroundColor3 = state and Palette.Green or Palette.Red
 				knob.Position = state and UDim2.new(1, -18, 0.5, -8) or UDim2.new(0, 2, 0.5, -8)
 				if fire and o.Callback then pcall(o.Callback, state) end
 			end
 			refresh(false)
 			pill.MouseButton1Click:Connect(function() state = not state; refresh(true) end)
-			return { Set = function(_, v) state = v == true; refresh(false) end }
+			return {
+				Set = function(_, v) state = v == true; refresh(false) end,
+				Get = function() return state end,
+			}
 		end
 
 		function api:CreateInput(o)
+			o = o or {}
 			local frame = Instance.new("Frame")
 			frame.Size = UDim2.new(1, -4, 0, 48)
 			frame.BackgroundColor3 = Theme.ElemBg
@@ -496,16 +494,18 @@ function VaporLibrary:CreateWindow(opts)
 			box.BackgroundColor3 = Theme.InputBg
 			box.Text = tostring(o.CurrentValue or "")
 			box.PlaceholderText = tostring(o.PlaceholderText or "")
-			box.TextColor3 = NoelPalette.Snow
+			box.TextColor3 = Palette.Snow
 			box.Font = Enum.Font.Gotham
 			box.TextSize = 11
 			box.ClearTextOnFocus = false
 			box.Parent = frame
 			Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
 			box.FocusLost:Connect(function() if o.Callback then pcall(o.Callback, box.Text) end end)
+			return box
 		end
 
 		function api:CreateSlider(o)
+			o = o or {}
 			local minV, maxV = (o.Range or {0, 100})[1], (o.Range or {0, 100})[2]
 			local inc = o.Increment or 1
 			local val = math.clamp(tonumber(o.CurrentValue) or minV, minV, maxV)
@@ -522,7 +522,7 @@ function VaporLibrary:CreateWindow(opts)
 			lbl.Position = UDim2.new(0, 8, 0, 4)
 			lbl.Size = UDim2.new(1, -16, 0, 15)
 			lbl.Text = string.format("%s: %s", tostring(o.Name or "Slider"), tostring(val))
-			lbl.TextColor3 = NoelPalette.Snow
+			lbl.TextColor3 = Palette.Snow
 			lbl.Font = Enum.Font.GothamMedium
 			lbl.TextSize = 11
 			lbl.TextXAlignment = Enum.TextXAlignment.Left
@@ -537,7 +537,7 @@ function VaporLibrary:CreateWindow(opts)
 
 			local fill = Instance.new("Frame")
 			fill.Size = UDim2.new((val - minV) / math.max(maxV - minV, 1e-6), 0, 1, 0)
-			fill.BackgroundColor3 = NoelPalette.Green
+			fill.BackgroundColor3 = Palette.Green
 			fill.Parent = track
 			Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
 
@@ -568,6 +568,7 @@ function VaporLibrary:CreateWindow(opts)
 		end
 
 		function api:CreateDropdown(o)
+			o = o or {}
 			local options = o.Options or {}
 			local current = o.CurrentOption or options[1] or ""
 			local expanded = false
@@ -580,10 +581,10 @@ function VaporLibrary:CreateWindow(opts)
 
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, 0, 0, 32)
-			btn.BackgroundColor3 = NoelPalette.PineDark
+			btn.BackgroundColor3 = Palette.PineDark
 			btn.BackgroundTransparency = 0.25
 			btn.Text = string.format("%s: %s", tostring(o.Name or "Dropdown"), tostring(current))
-			btn.TextColor3 = NoelPalette.Snow
+			btn.TextColor3 = Palette.Snow
 			btn.Font = Enum.Font.GothamMedium
 			btn.TextSize = 11
 			btn.Parent = container
@@ -623,13 +624,14 @@ function VaporLibrary:CreateWindow(opts)
 		end
 
 		function api:CreateKeybind(o)
+			o = o or {}
 			local key = o.CurrentKeybind
 			local listening = false
 			local btn = Instance.new("TextButton")
 			btn.Size = UDim2.new(1, -4, 0, 32)
 			btn.BackgroundColor3 = Theme.ElemBg
 			btn.BackgroundTransparency = Theme.ElemTransp
-			btn.TextColor3 = NoelPalette.Snow
+			btn.TextColor3 = Palette.Snow
 			btn.Font = Enum.Font.GothamMedium
 			btn.TextSize = 11
 			btn.Parent = page
@@ -654,6 +656,7 @@ function VaporLibrary:CreateWindow(opts)
 	end
 
 	function win:CreateToggleKeybind(tabApi, o)
+		o = o or {}
 		return tabApi:CreateKeybind({
 			Name = o.Name or "Toggle UI",
 			CurrentKeybind = o.CurrentKeybind or toggleKey,
@@ -662,7 +665,6 @@ function VaporLibrary:CreateWindow(opts)
 	end
 
 	local fabIndex = 0
-
 	function win:CreateFloatingButton(o)
 		o = o or {}
 		fabIndex += 1
@@ -674,7 +676,7 @@ function VaporLibrary:CreateWindow(opts)
 		local pill = Instance.new("TextButton")
 		pill.Size = UDim2.new(0, pillWidth, 0, sz)
 		pill.Position = o.Position or UDim2.new(1, -140, 0, 20)
-		pill.BackgroundColor3 = isRed and NoelPalette.CrimsonDark or NoelPalette.PineDark
+		pill.BackgroundColor3 = isRed and Palette.CrimsonDark or Palette.PineDark
 		pill.BackgroundTransparency = 0.14
 		pill.Text = ""
 		pill.AutoButtonColor = false
@@ -683,7 +685,7 @@ function VaporLibrary:CreateWindow(opts)
 		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
 		local pStroke = Instance.new("UIStroke")
-		pStroke.Color = isRed and NoelPalette.Red or NoelPalette.Green
+		pStroke.Color = isRed and Palette.Red or Palette.Green
 		pStroke.Thickness = 1.5
 		pStroke.Transparency = 0.18
 		pStroke.Parent = pill
@@ -694,7 +696,7 @@ function VaporLibrary:CreateWindow(opts)
 		iconLbl.Size = UDim2.new(0, 24, 1, 0)
 		iconLbl.Font = Enum.Font.GothamBold
 		iconLbl.TextSize = 15
-		iconLbl.TextColor3 = isRed and NoelPalette.Snow or Color3.fromRGB(130, 240, 175)
+		iconLbl.TextColor3 = isRed and Palette.Snow or Color3.fromRGB(130, 240, 175)
 		iconLbl.Text = IconGlyphs[tostring(o.Icon or "hand-metal")] or "❄"
 		iconLbl.ZIndex = (o.ZIndex or 100) + 1
 		iconLbl.Parent = pill
@@ -706,7 +708,7 @@ function VaporLibrary:CreateWindow(opts)
 		txtLbl.Font = Enum.Font.GothamBold
 		txtLbl.TextSize = 12
 		txtLbl.TextXAlignment = Enum.TextXAlignment.Center
-		txtLbl.TextColor3 = NoelPalette.Snow
+		txtLbl.TextColor3 = Palette.Snow
 		txtLbl.Text = text
 		txtLbl.ZIndex = (o.ZIndex or 100) + 1
 		txtLbl.Parent = pill
@@ -718,13 +720,11 @@ function VaporLibrary:CreateWindow(opts)
 
 		return {
 			Instance = pill,
-			SetPosition = function(_, pos)
-				pill.Position = pos
-			end,
+			SetPosition = function(_, pos) pill.Position = pos end,
 		}
 	end
 
 	return win
 end
 
-return PhnhhLibrary
+return VaporNoelLib
