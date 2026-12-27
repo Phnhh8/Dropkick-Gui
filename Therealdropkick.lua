@@ -8,7 +8,7 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local ENGRENAGEM_IMAGE_ID = ""
 local TEXTO_BANNER = "Phnhh8"
-local TEXTO_TOPO = "Did you know that this script was uploaded to Scriptblox by..."
+local TEXTO_TOPO = "Did you know that this script was uploaded to Github by..."
 
 local function executarScriptPosAnimacao()
 	task.spawn(function()
