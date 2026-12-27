@@ -3,7 +3,7 @@ if _G.EmoteFling_GlobalCleanup then
 end
 
 local success, Phnhhlib = pcall(function()
-    return loadstring(game:HttpGet("https://raw.githubusercontent.com/Phnhh8/Dropkick-Gui/refs/heads/main/lib.lua"))()
+    return loadstring(game:HttpGet("https://raw.githubusercontent.com/Phnhh8/Dropkick-Gui/refs/heads/main/libnoel.lua"))()
 end)
 
 if not success or not VaporLens then
