@@ -687,4 +687,4 @@ function VaporLib:CreateWindow(opts)
 	return win
 end
 
-return VaporLens
+return VaporLib
