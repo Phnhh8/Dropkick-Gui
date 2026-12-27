@@ -2,14 +2,15 @@ if _G.EmoteFling_GlobalCleanup then
     pcall(function() _G.EmoteFling_GlobalCleanup() end)
 end
 
-local success, PhnhhLib = pcall(function()
+local success, VaporLens = pcall(function()
     return loadstring(game:HttpGet("https://raw.githubusercontent.com/Phnhh8/Dropkick-Gui/refs/heads/main/libnoel.lua"))()
 end)
 
 if not success or not VaporLens then
-    warn("EmoteFling | Failed to load Phnhh Library")
+    warn("EmoteFling | Failed to load Vapor Library")
     return
 end
+local PhnhhLib = VaporLens
 
 -- ============================================================================
 -- SERVICES & STATE
